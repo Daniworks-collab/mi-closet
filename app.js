@@ -23,14 +23,14 @@ const ISO = /^\d{4}-\d\d-\d\d$/, HEX = /^#[0-9a-f]{6}$/i, UID = /^u-[a-z0-9]{4,1
 
 /* ───────────── state: this browser first; a signed-in viewer who may write also gets a private copy that follows them ───────────── */
 const KEY = "hunting-tooth-v2", OLD = "hunting-tooth-v1";
-let S = { v: 2, log: {}, dirty: [], hidden: [], own: [], sound: true };
+let S = { v: 2, log: {}, dirty: [], hidden: [], own: [], sound: true, favs: [], cfg: { oc: "", cl: "", dark: false, gears: true, acc: "rojo" } };
 const num = (v, a, b, d) => typeof v === "number" && isFinite(v) ? Math.min(b, Math.max(a, v)) : d;
 const str = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
 function cleanOwn(a) {
   const out = [], seen = new Set(); if (!Array.isArray(a)) return out;
   for (const x of a.slice(0, 200)) {
-    if (!x || typeof x !== "object" || !UID.test(x.id) || seen.has(x.id) || (x.k !== "top" && x.k !== "bot")) continue; seen.add(x.id);
-    out.push({ id: x.id, k: x.k, c: str(x.c, 8) || "??", n: str(x.n, 60), w: num(x.w, 8, 4000, 600), h: num(x.h, 8, 4000, 600), bw: num(x.bw, .2, 1, .7), ww: num(x.ww, .2, 1, .7), ax: num(x.ax, 0, 1, .5), dy: num(x.dy, 0, .3, 0), tone: HEX.test(x.tone) ? x.tone : "#777777", L: num(x.L, 0, 100, 40), C: num(x.C, 0, 150, 5), earth: !!x.earth, photo: !!x.photo });
+    if (!x || typeof x !== "object" || !UID.test(x.id) || seen.has(x.id) || !["top", "bot", "jkt", "shoe", "acc"].includes(x.k)) continue; seen.add(x.id);
+    out.push({ id: x.id, k: x.k, c: str(x.c, 8) || "??", n: str(x.n, 60), w: num(x.w, 8, 4000, 600), h: num(x.h, 8, 4000, 600), bw: num(x.bw, .2, 1, .7), ww: num(x.ww, .2, 1, .7), ax: num(x.ax, 0, 1, .5), dy: num(x.dy, 0, .3, 0), tone: HEX.test(x.tone) ? x.tone : "#777777", L: num(x.L, 0, 100, 40), C: num(x.C, 0, 150, 5), earth: !!x.earth, photo: !!x.photo, oc: Array.isArray(x.oc) ? x.oc.filter(o => ["Escuela", "Trabajo", "Gym", "Salir"].includes(o)) : [] });
   }
   return out;
 }
@@ -39,7 +39,7 @@ const cleanLog = o => { const r = {}; if (o && typeof o === "object") for (const
 const localSave = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
 try {
   const r = JSON.parse(localStorage.getItem(KEY) || "null");
-  if (r && r.v === 2) { S.log = cleanLog(r.log); S.dirty = cleanIds(r.dirty); S.hidden = cleanIds(r.hidden).filter(c => DEMO_ID.has(c)); S.own = cleanOwn(r.own); S.sound = r.sound !== false; }
+  if (r && r.v === 2) { S.log = cleanLog(r.log); S.dirty = cleanIds(r.dirty); S.hidden = cleanIds(r.hidden).filter(c => DEMO_ID.has(c)); S.own = cleanOwn(r.own); S.sound = r.sound !== false; if (Array.isArray(r.favs)) S.favs = r.favs.filter(f => f && typeof f.k === "string").slice(0, 100); Object.assign(S.cfg, r.cfg || {}); }
   else {
     const o = JSON.parse(localStorage.getItem(OLD) || "null");       // the first version logged a day number on a fixed 84-day cycle: turn each into the pair it stood for
     if (o && typeof o === "object") {
@@ -249,10 +249,10 @@ function spin() {
   const now = performance.now(); let moved = false; const notes = [];
   for (const w of [Wt, Wb]) {
     if (w.hold) continue; const cur = curIdx(w), name = w === Wt ? "superior" : "inferior";
-    let pool = []; for (let i = 0; i < w.n; i++) if (i !== cur && !isDirty(w.items[i])) pool.push(i);
+    let pool = []; for (let i = 0; i < w.n; i++) if (i !== cur && !isDirty(w.items[i]) && fits(w.items[i])) pool.push(i);
     if (!pool.length) {
-      if (!isDirty(w.items[cur]) || w.n < 2) { notes.push(w.n < 2 ? "Solo hay un " + name + " en el clóset" : "Solo queda un " + name + " limpio"); continue; }
-      for (let i = 0; i < w.n; i++) if (i !== cur) pool.push(i); notes.push("Todos los " + name + "es están sucios");
+      if ((!isDirty(w.items[cur]) && fits(w.items[cur])) || w.n < 2) { notes.push("No hay otro " + name + " limpio para elegir"); continue; }
+      for (let i = 0; i < w.n; i++) if (i !== cur) pool.push(i); notes.push("Ningún " + name + " limpio para esa ocasión");
     }
     let k = mod(pool[Math.floor(Math.random() * pool.length)] - cur, w.n); const least = w === Wt ? 13 : 17; while (k < least) k += w.n;
     w.tgt += k; moved = true;
@@ -260,6 +260,7 @@ function spin() {
   }
   if (notes.length) toast(notes.join(" · "));
   if (!moved) return;
+  pickExtras();
   if (still) { renderAll(); draw(); return; }
   spinning = true; G.sepT = Math.max(5, G.p * .022); renderAll(); kick();
 }
@@ -315,7 +316,7 @@ function read(T, B) {
 }
 const counts = () => { const per = {}, pair = {}; for (const k in S.log) { const [t, b] = S.log[k]; per[t] = (per[t] || 0) + 1; per[b] = (per[b] || 0) + 1; pair[t + "|" + b] = (pair[t + "|" + b] || 0) + 1; } return { per, pair }; };
 const codeOf = id => { const x = BY.get(id); return x ? x.c : "ya no está"; };
-const full = it => it.n ? it.n + (it.m ? " · " + it.m : "") : (it.k === "top" ? "Superior" : "Inferior");
+const full = it => it.n ? it.n + (it.m ? " · " + it.m : "") : ({ top: "Superior", bot: "Inferior", jkt: "Chamarra", shoe: "Tenis", acc: "Accesorio" })[it.k];
 
 /* ───────────── panels ───────────── */
 const mapEl = $("map"); let cells = [], rowLabels = [], headEls = [];
@@ -345,11 +346,11 @@ function buildParts() {
       const pw = el("span", "pw"); b.append(im, el("span", "pc", it.c), el("span", "pn", full(it)), pw);
       const w = el("button", "tg dty", "Sucia"); w.type = "button"; w.dataset.id = it.id;
       const x = el("button", "rm", "×"); x.type = "button"; x.dataset.id = it.id; x.setAttribute("aria-label", "Quitar " + it.c + " del clóset"); x.title = "Quitar del clóset";
-      li.append(b, w, x); partsEl.append(li); partRows[it.id] = { li, pw, w };
+      li.append(b, w, x); if (!it.demo) li.append(ocChips(it)); partsEl.append(li); partRows[it.id] = { li, pw, w };
     });
   };
-  sec("Rueda de arriba · " + TOPS.length + (TOPS.length === 1 ? " superior" : " superiores"), TOPS, "top"); sec("Rueda de abajo · " + BOTS.length + (BOTS.length === 1 ? " inferior" : " inferiores"), BOTS, "bot");
-  setText($("tParts"), "Clóset · " + (TOPS.length + BOTS.length));
+  sec("Rueda de arriba · " + TOPS.length + (TOPS.length === 1 ? " superior" : " superiores"), TOPS, "top"); for (const c in CATS) if (extrasOf(c).length) sec(CATS[c] + " · " + extrasOf(c).length, extrasOf(c).map(x => ({ ...x, src: urls.get(x.id) })), c); sec("Rueda de abajo · " + BOTS.length + (BOTS.length === 1 ? " inferior" : " inferiores"), BOTS, "bot");
+  setText($("tParts"), "Clóset · " + (TOPS.length + BOTS.length + Object.keys(CATS).reduce((n, c) => n + extrasOf(c).length, 0)));
   const sm = $("samples"); sm.textContent = "";
   const shown = DEMO.filter(x => !S.hidden.includes(x.id)).length, link = (t, fn) => { const b = el("button", "lnk", t); b.type = "button"; b.onclick = fn; return b; };
   if (shown) sm.append("Quita con × lo que no sea tuyo, o ", link("borra las " + shown + " prendas de ejemplo", () => { S.hidden = DEMO.map(x => x.id); S.dirty = S.dirty.filter(c => !DEMO_ID.has(c)); save(); rebuild(); toast("Listo. Agrega las tuyas desde una foto."); }), ".");
@@ -364,7 +365,7 @@ partsEl.addEventListener("click", e => {
     clearTimeout(askT); removePiece(x.dataset.id); return;
   }
   const w = e.target.closest(".tg"); if (w) { toggleDirty(w.dataset.id); return; }
-  const b = e.target.closest(".pr"); if (b) { unlock(); const wh = b.dataset.k === "top" ? Wt : Wb, dl = near(+b.dataset.i - curIdx(wh), wh.n); if (dl) turn(wh, dl); }
+  const b = e.target.closest(".pr"); if (b) { unlock(); if (CATS[b.dataset.k]) { pick[b.dataset.k] = extrasOf(b.dataset.k)[+b.dataset.i].id; renderAll(); sheet(""); return; } const wh = b.dataset.k === "top" ? Wt : Wb, dl = near(+b.dataset.i - curIdx(wh), wh.n); if (dl) turn(wh, dl); }
 });
 const weekEl = $("week");
 weekEl.addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.t) { unlock(); gotoIds(b.dataset.t, b.dataset.b); } });
@@ -383,7 +384,7 @@ function renderAll() {
   tg($("hTop"), Wt.hold, "Fijar", "Fija", Wt.n < 2 || spinning); tg($("hBot"), Wb.hold, "Fijar", "Fija", Wb.n < 2 || spinning);
   tg($("wTop"), isDirty(T), "Ensuciar", "Sucia ✓", !T || spinning); tg($("wBot"), isDirty(B), "Ensuciar", "Sucia ✓", !B || spinning);
   const bw = $("bWear"); bw.disabled = !T || !B || spinning; bw.setAttribute("aria-pressed", wornNow); setText(bw, wornNow ? "Usado hoy ✓" : "Usar hoy");
-  $("b3d").disabled = !T || !B || spinning; $("bSpin").disabled = spinning;
+  $("b3d").disabled = $("bMe").disabled = !T || !B || spinning; $("bSpin").disabled = spinning;
   // log
   const cleanT = TOPS.filter(x => !isDirty(x)).length, cleanB = BOTS.filter(x => !isDirty(x)).length, nd = NT + NB - cleanT - cleanB;
   let wornFits = 0; for (const t of TOPS) for (const b of BOTS) if (pair[t.id + "|" + b.id]) wornFits++;
@@ -422,6 +423,7 @@ function renderAll() {
   const lb = $("laundry"), dn = S.dirty.filter(c => BY.has(c)).length; setText(lb, "Ropa lavada (" + dn + ")"); lb.disabled = !dn;
   const f = $("formula"); f.textContent = ""; f.append(NT + (NT === 1 ? " superior × " : " superiores × ") + NB + (NB === 1 ? " inferior = " : " inferiores = ") + NT * NB + (NT * NB === 1 ? " outfit · " : " outfits · "), el("em", null, "gira para elegir"));
   if (!$("fit").hidden) renderFit();
+  mejorasRender();
 }
 
 /* ───────────── actions ───────────── */
@@ -464,7 +466,7 @@ if (matchMedia("(pointer:coarse)").matches) $("hint").textContent = "Gira o desl
 /* ───────────── adding a piece from a photo ───────────── */
 const D = { queue: [], src: null, res: null, raf: 0, added: 0, busy: false };
 const kindOf = () => document.querySelector('#dlgF input[name=kind]:checked').value, keepOf = () => document.querySelector('#dlgF input[name=cut]:checked').value === "keep";
-function nextCode(kind) { const used = new Set([...BY.values()].map(x => x.c)), pre = kind === "top" ? "TP-" : "BT-"; let n = (kind === "top" ? TOPS : BOTS).length + 1; while (used.has(pre + pad(n))) n++; return pre + pad(n); }
+function nextCode(kind) { const used = new Set([...BY.values()].map(x => x.c)), pre = { top: "TP-", bot: "BT-", jkt: "CH-", shoe: "TN-", acc: "AC-" }[kind]; let n = (kind === "top" ? TOPS : kind === "bot" ? BOTS : extrasOf(kind)).length + 1; while (used.has(pre + pad(n))) n++; return pre + pad(n); }
 function dMsg(t, warn) { const m = $("dMsg"); m.textContent = t || ""; m.classList.toggle("warn", !!warn); }
 function clearPhoto(msg) {
   D.src = D.res = null; $("drop").classList.add("empty"); $("prev").hidden = true; $("dropT").textContent = "Elige fotos o suéltalas aquí";
@@ -476,7 +478,8 @@ function closeDlg() { $("dlg").hidden = true; D.queue = []; D.src = D.res = null
 function compute(first) {
   if (!D.src) return; const keep = keepOf(); D.res = cutout(D.src, { tol: +$("tol").value, keep });
   const c = D.res.canvas, pv = $("prev"); pv.width = c.width; pv.height = c.height; pv.getContext("2d").drawImage(c, 0, 0); pv.hidden = false;
-  if (first) { const k = c.height / c.width > 1.22 ? "bot" : "top"; document.querySelector('#dlgF input[name=kind][value=' + k + ']').checked = true; $("cd").value = nextCode(k); }
+  if (first && !CATS[kindOf()]) { const k = c.height / c.width > 1.22 ? "bot" : "top"; document.querySelector('#dlgF input[name=kind][value=' + k + ']').checked = true; $("cd").value = nextCode(k); }
+    else if (first) $("cd").value = nextCode(kindOf());
   $("tolRow").hidden = keep || D.res.mode === "alpha";
   dMsg(D.res.note || (D.res.mode === "alpha" ? "Ya viene recortada, entra tal cual." : D.queue.length ? D.queue.length + (D.queue.length === 1 ? " foto más" : " fotos más") + " después de esta." : ""), !!D.res.note);
   $("drop").classList.remove("empty"); $("dropT").textContent = "Toca para cambiar la foto"; $("dAdd").disabled = false; $("dSkip").hidden = !D.queue.length;
@@ -494,16 +497,16 @@ const drop = $("drop");
 drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); }); drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer && e.dataTransfer.files) takeFiles(e.dataTransfer.files); });
 $("tol").addEventListener("input", () => { cancelAnimationFrame(D.raf); D.raf = requestAnimationFrame(() => compute(false)); });
-$("dlgF").addEventListener("change", e => { if (e.target.name === "cut") compute(false); if (e.target.name === "kind" && /^(TP|BT)-\d+$/.test($("cd").value)) $("cd").value = nextCode(kindOf()); });
+$("dlgF").addEventListener("change", e => { if (e.target.name === "cut") compute(false); if (e.target.name === "kind" && /^(TP|BT|CH|TN|AC)-\d+$/.test($("cd").value)) $("cd").value = nextCode(kindOf()); });
 $("dlgF").addEventListener("submit", async e => {
   e.preventDefault(); if (!D.res || D.busy) return; D.busy = true; $("dAdd").disabled = true;
   try {
-    const kind = kindOf(), m = measure(D.res.canvas, kind, D.res.mode), id = "u-" + (Math.random().toString(36) + "00000000").slice(2, 10);
+    const kind = kindOf(), m = measure(D.res.canvas, kind === "bot" ? "bot" : "top", D.res.mode), id = "u-" + (Math.random().toString(36) + "00000000").slice(2, 10);
     const code = $("cd").value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 8) || nextCode(kind), name = $("nm").value.trim().slice(0, 60);
     const blob = await toBlob(D.res.canvas);
     blobs.set(id, blob); urls.set(id, URL.createObjectURL(blob)); S.own.push({ id, k: kind, c: code, n: name, ...m });
     try { await idb.put(id, { blob, synced: false }); } catch (err) { keeps = false; }
-    save(); rebuild(id); D.added++; sendPhoto(id); toast(code + " agregada a la rueda de " + (kind === "top" ? "arriba" : "abajo"));
+    save(); rebuild(id); D.added++; sendPhoto(id); toast(code + " agregada a tu clóset");
     await nextPhoto();
   } catch (err) { dMsg("No se pudo guardar la prenda. Prueba con una foto más chica.", true); $("dAdd").disabled = false; }
   D.busy = false;
@@ -546,7 +549,139 @@ $("fWear").onclick = () => { if (!fitNow) return; S.log[ymd(new Date())] = [fitN
 $("fUndo").onclick = () => { delete S.log[ymd(new Date())]; save(); renderAll(); toast("Quitado de hoy"); };
 $("fDirty").onclick = () => { if (!fitNow) return; for (const id of [fitNow.t, fitNow.b]) if (!S.dirty.includes(id)) S.dirty.push(id); save(); renderAll(); toast("Las dos quedaron como sucias"); };
 
+
+/* ───────────── mejoras: extras, ocasión, clima, favoritos y diseño ───────────── */
+const CATS = { jkt: "Chamarras", shoe: "Tenis", acc: "Accesorios" };
+const OCS = ["Escuela", "Trabajo", "Gym", "Salir"];
+const pick = { jkt: null, shoe: null, acc: null };
+const extrasOf = k => S.own.filter(x => x.k === k && urls.has(x.id));
+const fits = it => !S.cfg.oc || !it.oc || !it.oc.length || it.oc.includes(S.cfg.oc);
+const usable = k => extrasOf(k).filter(x => fits(x) && !isDirty(x));
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+function pickExtras() {
+  for (const k in CATS) { const p = (k === "jkt" && S.cfg.cl === "calor") ? [] : usable(k); const o = p.filter(x => x.id !== pick[k]); pick[k] = p.length ? rnd(o.length ? o : p).id : null; }
+}
+function cycle(k) { const ids = [null, ...extrasOf(k).map(x => x.id)]; pick[k] = ids[(ids.indexOf(pick[k]) + 1) % ids.length]; renderAll(); }
+const curPicks = () => Object.values(pick).filter(id => id && BY.has(id));
+const favKey = () => { const T = curItem(Wt), B = curItem(Wb); return T && B ? T.id + "|" + B.id : ""; };
+function score(t, b) {
+  let s = Math.min(Math.abs(t.L - b.L), 45) / 45;                       // contraste de claro y oscuro
+  s += (t.C < 12 || b.C < 12) ? 1 : (t.earth && b.earth ? .7 : 0);      // al menos una pieza neutra
+  if (S.cfg.cl === "calor") s += (t.L + b.L) / 200; if (S.cfg.cl === "frio") s += (200 - t.L - b.L) / 200;
+  return s + Math.random() * .5;
+}
+function suggest() {
+  unlock(); if (spinning) return;
+  const ok = x => fits(x) && !isDirty(x), tops = TOPS.filter(ok), bots = BOTS.filter(ok);
+  if (!tops.length || !bots.length) { toast("Faltan prendas limpias para esa ocasión"); return; }
+  const cur = favKey(), all = [];
+  for (const t of tops) for (const b of bots) all.push({ t, b, s: score(t, b) - (t.id + "|" + b.id === cur ? 9 : 0) });
+  all.sort((a, b) => b.s - a.s); pickExtras(); gotoIds(all[0].t.id, all[0].b.id); renderAll(); toast("Sugerencia: " + all[0].t.c + " × " + all[0].b.c);
+}
+function toggleFav() {
+  const k = favKey(); if (!k) return; const i = S.favs.findIndex(f => f.k === k);
+  if (i < 0) S.favs.unshift({ k, x: curPicks() }); else S.favs.splice(i, 1); save(); renderAll();
+}
+function mejorasRender() {
+  const k = favKey(), on = S.favs.some(f => f.k === k), fb = $("bFav");
+  fb.textContent = on ? "♥ Favorito" : "♡ Favorito"; fb.setAttribute("aria-pressed", on); fb.disabled = !k || spinning; $("bSug").disabled = spinning;
+  const row = $("pExtra"); row.textContent = "";
+  for (const c in CATS) {
+    if (!extrasOf(c).length) continue; if (pick[c] && !urls.has(pick[c])) pick[c] = null;
+    const b = el("button", "xb"), it = pick[c] && BY.get(pick[c]); b.type = "button"; b.onclick = () => cycle(c);
+    if (it) { const im = new Image(); im.alt = it.n || it.c; im.src = urls.get(it.id); b.append(im); }
+    b.append(el("span", null, it ? it.c : "Sin " + CATS[c].toLowerCase())); row.append(b);
+  }
+  const fl = $("favs"); fl.textContent = "";
+  for (const f of S.favs) {
+    const [t, b] = f.k.split("|"); if (!BY.has(t) || !BY.has(b)) continue;
+    const go = el("button", "lnk", "♥ " + [t, b, ...(f.x || [])].filter(i => BY.has(i)).map(codeOf).join(" × ")); go.type = "button";
+    go.onclick = () => { unlock(); for (const c in pick) pick[c] = (f.x || []).find(i => BY.get(i) && BY.get(i).k === c) || null; gotoIds(t, b); renderAll(); sheet(""); };
+    const li = el("li"); li.append(go); fl.append(li);
+  }
+  if (!fl.children.length) fl.append(el("li", null, "Aún no tienes favoritos."));
+  const top = $("most"); top.textContent = ""; const { per } = counts();
+  Object.entries(per).filter(([id]) => BY.has(id)).sort((a, b) => b[1] - a[1]).slice(0, 5).forEach(([id, n]) => top.append(el("li", null, codeOf(id) + " · " + (BY.get(id).n || "sin nombre") + " · " + n + (n === 1 ? " vez" : " veces"))));
+  if (!top.children.length) top.append(el("li", null, "Usa outfits para ver tu ranking."));
+}
+function ocChips(it) {
+  const d = el("div", "ocs");
+  OCS.forEach(o => { const b = el("button", "tg", o); b.type = "button"; b.setAttribute("aria-pressed", !!(it.oc && it.oc.includes(o)));
+    b.onclick = e => { e.stopPropagation(); const m = S.own.find(x => x.id === it.id); if (!m) return; m.oc = m.oc || []; m.oc = m.oc.includes(o) ? m.oc.filter(v => v !== o) : [...m.oc, o]; save(); rebuild(); };
+    d.append(b); });
+  return d;
+}
+function applyLook() {
+  const h = document.documentElement; h.classList.toggle("dark", S.cfg.dark); h.classList.toggle("nogears", !S.cfg.gears); h.dataset.acc = S.cfg.acc;
+  $("cDark").textContent = S.cfg.dark ? "Modo oscuro: sí" : "Modo oscuro: no"; $("cGears").textContent = S.cfg.gears ? "Engranes: sí" : "Engranes: no"; $("cAcc").value = S.cfg.acc;
+  const m = document.querySelector("meta[name=theme-color]"); if (m) m.content = S.cfg.dark ? "#1c1d20" : "#f1f2ee";
+}
+function initMejoras() {
+  $("oc").value = S.cfg.oc; $("cl").value = S.cfg.cl;
+  $("oc").onchange = e => { S.cfg.oc = e.target.value; localSave(); pickExtras(); renderAll(); };
+  $("cl").onchange = e => { S.cfg.cl = e.target.value; localSave(); pickExtras(); renderAll(); };
+  $("bSug").onclick = suggest; $("bFav").onclick = toggleFav;
+  $("cDark").onclick = () => { S.cfg.dark = !S.cfg.dark; localSave(); applyLook(); };
+  $("cGears").onclick = () => { S.cfg.gears = !S.cfg.gears; localSave(); applyLook(); };
+  $("cAcc").onchange = e => { S.cfg.acc = e.target.value; localSave(); applyLook(); };
+  applyLook();
+}
+
+/* ───────────── en mí: la ropa sobre una foto propia de cuerpo completo ───────────── */
+const ME = { url: null, ratio: .5, sel: "top", ids: {} };
+const SPOT = { top: { x: .5, y: .19, w: .3 }, bot: { x: .5, y: .47, w: .24 }, jkt: { x: .5, y: .18, w: .34 }, shoe: { x: .5, y: .9, w: .3 } };
+const spot = k => ({ ...SPOT[k], ...((S.cfg.body || {})[k] || {}) });
+const setSpot = (k, v) => { S.cfg.body = S.cfg.body || {}; S.cfg.body[k] = { ...spot(k), ...v }; };
+const bodyShare = it => it.k === "top" || it.k === "jkt" ? it.bw : it.k === "bot" ? it.ww : 1;
+async function meSet(blob) {
+  if (ME.url) URL.revokeObjectURL(ME.url); ME.url = URL.createObjectURL(blob);
+  const im = new Image(); im.src = ME.url; await im.decode(); ME.ratio = im.naturalWidth / im.naturalHeight; $("meImg").src = ME.url;
+}
+async function openMe() {
+  const T = curItem(Wt), B = curItem(Wb); if (!T || !B || spinning) return; unlock(); sheet(""); closeFit();
+  ME.ids = { bot: B.id, top: T.id }; if (pick.jkt) ME.ids.jkt = pick.jkt; if (pick.shoe) ME.ids.shoe = pick.shoe;
+  if (!ME.ids[ME.sel]) ME.sel = "top"; $("me").hidden = false;
+  if (!ME.url) { try { const r = await idb.get("me"); if (r && r.blob) await meSet(r.blob); } catch (e) { } }
+  meDraw();
+}
+function meDraw() {
+  const has = !!ME.url; $("meAsk").hidden = has; $("meBox").hidden = !has; $("meCtl").hidden = !has; $("meDel").hidden = !has;
+  if (!has) return;
+  const tabs = $("meTabs"); tabs.textContent = "";
+  for (const [k, label] of [["top", "Superior"], ["bot", "Inferior"], ["jkt", "Chamarra"], ["shoe", "Tenis"]]) {
+    if (!ME.ids[k]) continue; const b = el("button", null, label); b.type = "button"; b.setAttribute("aria-pressed", ME.sel === k); b.onclick = () => { ME.sel = k; meDraw(); }; tabs.append(b);
+  }
+  const a = $("meArea").getBoundingClientRect(), box = $("meBox"), W = Math.min(a.width, a.height * ME.ratio), H = W / ME.ratio;
+  box.style.width = W + "px"; box.style.height = H + "px";
+  const layers = $("meLayers"); layers.textContent = "";
+  for (const k of ["bot", "top", "jkt", "shoe"]) {
+    const id = ME.ids[k], it = id && BY.get(id); if (!it || !urls.has(id)) continue;
+    const p = spot(k), im = new Image(), w = p.w / bodyShare(it) * W; im.src = urls.get(id); im.alt = it.n || it.c; im.draggable = false;
+    const ax = k === "shoe" ? .5 : it.ax;
+    Object.assign(im.style, { width: w + "px", left: (p.x * W - ax * w) + "px", top: (p.y * H) + "px" });
+    layers.append(im);
+  }
+  $("meSize").value = Math.round(spot(ME.sel).w * 100);
+}
+function initMe() {
+  $("bMe").onclick = openMe; $("meClose").onclick = () => { $("me").hidden = true; };
+  $("meFile").onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try { const blob = await toBlob(await loadImage(f, 1400), "image/jpeg", .86); await meSet(blob); try { await idb.put("me", { blob }); } catch (err) { toast("La foto no se pudo guardar"); } meDraw(); }
+    catch (err) { toast("No se pudo leer la foto"); }
+  };
+  $("meDel").onclick = () => { idb.del("me").catch(() => { }); URL.revokeObjectURL(ME.url); ME.url = null; meDraw(); };
+  $("meSize").oninput = e => { setSpot(ME.sel, { w: e.target.value / 100 }); localSave(); meDraw(); };
+  let dr = null; const box = $("meBox");
+  box.onpointerdown = e => { const p = spot(ME.sel); dr = { x: e.clientX, y: e.clientY, p }; box.setPointerCapture(e.pointerId); };
+  box.onpointermove = e => { if (!dr) return; const r = box.getBoundingClientRect(); setSpot(ME.sel, { x: dr.p.x + (e.clientX - dr.x) / r.width, y: dr.p.y + (e.clientY - dr.y) / r.height }); meDraw(); };
+  box.onpointerup = box.onpointercancel = () => { if (dr) localSave(); dr = null; };
+  addEventListener("resize", () => { if (!$("me").hidden) meDraw(); });
+}
+
 /* ───────────── start ───────────── */
+initMe();
+initMejoras();
 rebuild();
 if (!still) { Wt.pos -= 2.4; Wb.pos -= 2.4; }
 kick();

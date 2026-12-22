@@ -132,6 +132,12 @@ claude-header{display:flex;align-items:center;flex:none;border-bottom:1px solid 
   <div id="cRel" aria-live="polite">&nbsp;</div>
   <h2>Hoy</h2>
   <div id="cToday"></div>
+  <h2>Favoritos</h2>
+  <ul id="favs"></ul>
+  <h2>Lo que más usas</h2>
+  <ul id="most"></ul>
+  <h2>Diseño</h2>
+  <div id="look"><button id="cDark" type="button"></button><button id="cGears" type="button"></button><select id="cAcc" aria-label="Color"><option value="rojo">Rojo</option><option value="azul">Azul</option><option value="verde">Verde</option><option value="morado">Morado</option></select></div>
   <h2>Últimos siete días</h2>
   <ol id="week"></ol>
   <h2>Cómo funciona</h2>
@@ -258,9 +264,15 @@ claude-header{display:flex;align-items:center;flex:none;border-bottom:1px solid 
 }
 </style>
 <footer id="plate" class="panel" aria-label="El outfit en las ruedas">
+  <div id="opts">
+    <select id="oc" aria-label="Ocasión"><option value="">Ocasión: todas</option><option>Escuela</option><option>Trabajo</option><option>Gym</option><option>Salir</option></select>
+    <select id="cl" aria-label="Clima"><option value="">Clima: normal</option><option value="calor">Calor</option><option value="frio">Frío</option></select>
+    <button id="bSug" type="button">Sugerir</button><button id="bFav" type="button" aria-pressed="false">♡ Favorito</button>
+  </div>
+  <div id="pExtra"></div>
   <button id="bSpin" type="button">Girar<small>Espacio</small></button>
   <div id="pOut" aria-live="polite"><div id="pCodes">&nbsp;</div><div id="pRead">&nbsp;</div></div>
-  <div id="pAct"><button id="b3d" type="button">3D</button><button id="bWear" type="button" aria-pressed="false">Usar hoy</button></div>
+  <div id="pAct"><button id="b3d" type="button">3D</button><button id="bMe" type="button">En mí</button><button id="bWear" type="button" aria-pressed="false">Usar hoy</button></div>
   <div id="pNames">
     <div class="nm"><span id="pTop">&nbsp;</span><button class="tg" id="hTop" type="button" aria-pressed="false">Fijar</button><button class="tg dty" id="wTop" type="button" aria-pressed="false">Ensuciar</button></div>
     <div class="nm"><span id="pBot">&nbsp;</span><button class="tg" id="hBot" type="button" aria-pressed="false">Fijar</button><button class="tg dty" id="wBot" type="button" aria-pressed="false">Ensuciar</button></div>
@@ -308,6 +320,15 @@ claude-header{display:flex;align-items:center;flex:none;border-bottom:1px solid 
   </div>
 </section>
 
+<section id="me" hidden aria-label="El outfit en mí">
+  <div id="meArea">
+    <p id="meAsk">Toma una foto de frente, de cuerpo completo, con los brazos un poco separados, buena luz y ropa ajustada. La foto se queda en tu teléfono.</p>
+    <div id="meBox" hidden><img id="meImg" alt="Tu foto"><div id="meLayers"></div></div>
+  </div>
+  <div id="meCtl" hidden><div id="meTabs"></div><label>Tamaño <input id="meSize" type="range" min="8" max="90"></label></div>
+  <div class="mebar"><label>Tomar o elegir foto<input id="meFile" type="file" accept="image/*"></label><button id="meDel" type="button" hidden>Borrar foto</button><button id="meClose" type="button">Listo</button></div>
+</section>
+
 <style>
 #dlg{position:absolute;inset:0;z-index:90;background:rgba(16,17,19,.34);display:flex;align-items:center;justify-content:center;padding:14px}
 .dbox{width:min(760px,100%);max-height:100%;overflow:auto;background:var(--paper);border:1px solid var(--ink);padding:18px 20px 20px}
@@ -353,6 +374,9 @@ claude-header{display:flex;align-items:center;flex:none;border-bottom:1px solid 
         <fieldset><legend>Va en</legend><div class="seg">
           <label><input type="radio" name="kind" value="top" checked><span>Rueda de arriba · superior</span></label>
           <label><input type="radio" name="kind" value="bot"><span>Rueda de abajo · inferior</span></label>
+          <label><input type="radio" name="kind" value="jkt"><span>Chamarra</span></label>
+          <label><input type="radio" name="kind" value="shoe"><span>Tenis</span></label>
+          <label><input type="radio" name="kind" value="acc"><span>Accesorio</span></label>
         </div></fieldset>
         <fieldset><legend>Fondo</legend><div class="seg">
           <label><input type="radio" name="cut" value="cut" checked><span>Recortarlo</span></label>
@@ -372,6 +396,42 @@ claude-header{display:flex;align-items:center;flex:none;border-bottom:1px solid 
 
 </main>
 
+<style>
+#plate{grid-template-areas:"opts opts opts" "spin codes act" "spin names names" "ext ext ext"}
+#opts{grid-area:opts;display:flex;gap:6px;flex-wrap:wrap}
+#opts select,#opts button,#look select,#look button{flex:1;min-width:0;height:32px;font:inherit;letter-spacing:inherit;text-transform:uppercase;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:0;padding:0 6px}
+#bFav[aria-pressed=true]{color:var(--signal);border-color:var(--signal)}
+#pExtra{grid-area:ext;display:flex;gap:6px}#pExtra:empty{display:none}
+.xb{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);height:38px;overflow:hidden;white-space:nowrap;font-size:9.5px}
+.xb img{width:32px;height:32px;object-fit:contain}
+#parts li{flex-wrap:wrap}.ocs{display:flex;gap:4px;width:100%;padding:0 0 6px}
+#favs li,#most li{padding:4px 0;text-transform:none}
+#look{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.seg{flex-wrap:wrap}.seg label{min-width:30%}
+html[data-acc=azul]{--signal:#1f5fd6}html[data-acc=verde]{--signal:#1d7a4a}html[data-acc=morado]{--signal:#7a3fc4}
+html.dark{color-scheme:dark;--paper:#1c1d20;--panel:#26272b;--ink:#f1f2ee;--ink2:#b4b6bb;--ink3:#6c6e73;--line:rgba(241,242,238,.18)}
+html.dark #gears *{stroke:rgba(241,242,238,.22)}html.dark #gears .body{fill:rgba(255,255,255,.05)}
+html.dark .g img{filter:drop-shadow(0 0 10px rgba(255,255,255,.22))}
+html.dark #fit{--paper:#f1f2ee;--panel:#fafaf7;--ink:#101113;--ink2:#56585d;--line:rgba(16,17,19,.14);color:var(--ink)}
+html.nogears #gears{display:none}
+@media (max-width:600px){#plate{grid-template-areas:"opts opts" "codes codes" "names names" "ext ext" "spin act"}#pCodes{font-size:22px}}
+</style>
+<style>
+.tg[aria-pressed=true]:hover{color:var(--paper)}
+#me{position:absolute;inset:0;z-index:85;background:var(--paper);display:flex;flex-direction:column;gap:8px;padding:10px}
+#meArea{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+#meBox{position:relative;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#meImg{width:100%;height:100%;display:block;pointer-events:none}
+#meLayers img{position:absolute;pointer-events:none;max-width:none}
+#meAsk{max-width:34ch;text-align:center;text-transform:none;line-height:1.6}
+#meTabs{display:flex;gap:6px}#meTabs button{flex:1;height:34px;border:1px solid var(--line)}
+#meTabs button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#meCtl label{display:flex;gap:10px;align-items:center;margin-top:8px}#meSize{flex:1;accent-color:var(--signal)}
+.mebar{display:flex;gap:6px}
+.mebar>*{flex:1;height:40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);cursor:pointer;text-align:center}
+#meFile{position:absolute;width:1px;height:1px;opacity:0}
+@media (max-width:600px){#opts{display:grid;grid-template-columns:1fr 1fr}#pAct button{padding:0 8px}}
+</style>
 <script type="module" src="app.js"></script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
 </body>
