@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mi Clóset Outfits</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mi Clóset">
+<meta name="theme-color" content="#f1f2ee">
+<style>body{padding-top:env(safe-area-inset-top,0px)}</style>
+<style>
+@font-face{font-family:Plex;src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Plex;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:Plex;src:url(fonts/ibm-plex-mono-latin-600-normal.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Shoulders;src:url(fonts/big-shoulders-display-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
+/* Plan: an instrument on paper. Two gear wheels carry the clothes and spin like a slot machine; mono labels like the owner's closet app; one signal red taken from his striped polo. Single light theme: mostly dark garments need a pale ground. */
+:root{color-scheme:light;--paper:#f1f2ee;--panel:#fafaf7;--ink:#101113;--ink2:#56585d;--ink3:#a3a5a6;--line:rgba(16,17,19,.14);--signal:#d3261d;
+--mono:Plex,ui-monospace,"SF Mono",Menlo,Consolas,monospace;--disp:Shoulders,"Arial Narrow","Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:500 11px/1.45 var(--mono);letter-spacing:.07em;text-transform:uppercase;display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer}
+button:disabled{cursor:default;color:var(--ink3)}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+h2,h3,p,ol,ul{margin:0;padding:0;list-style:none;font:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+claude-header{display:flex;align-items:center;flex:none;border-bottom:1px solid var(--line);background:var(--paper);position:relative;z-index:70}
+.bar{flex:1;display:flex;align-items:center;gap:22px;height:52px;padding:0 20px}
+.mark{display:flex;align-items:baseline;gap:12px;white-space:nowrap}
+.mark b{font:800 25px/1 var(--disp);letter-spacing:.045em}
+.mark span{color:var(--ink2)}
+.formula{flex:1;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.formula em{font-style:normal;color:var(--signal)}
+.tools{display:flex;gap:8px}
+.tools button{height:30px;padding:0 12px;border:1px solid var(--line);white-space:nowrap}
+.tools button:hover:not(:disabled){border-color:var(--ink)}
+#add{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#add:hover{background:var(--signal);border-color:var(--signal)}
+@media (max-width:1100px){.formula{display:none}.bar{justify-content:space-between}}
+@media (max-width:820px){.bar{padding:0 12px;gap:10px}.mark span{display:none}.tools button{padding:0 9px}#snd,#add{display:none}}
+</style>
+<claude-header><div class="bar">
+  <div class="mark"><b>Mi Clóset Outfits</b></div>
+  <div class="formula" id="formula">Superiores × inferiores · <em>gira para elegir</em></div>
+  <div class="tools">
+    <button id="add" type="button">+ Agregar ropa</button>
+    <button id="laundry" type="button">Ropa lavada (0)</button>
+    <button id="snd" type="button" aria-pressed="true">Con sonido</button>
+  </div>
+</div></claude-header>
+
+<main id="app">
+
+<style>
+#app{position:relative;flex:1;min-height:0;overflow:hidden}
+#stage{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#stage.drag{cursor:grabbing}
+#gears{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#gears *{fill:none;stroke:rgba(16,17,19,.2);stroke-width:1;vector-effect:non-scaling-stroke}
+#gears .body{fill:rgba(255,255,255,.46)}
+#gears .pitch{stroke-dasharray:2 6}
+.g{position:absolute;left:0;top:0;cursor:pointer;visibility:hidden}
+#rail.moving .g{will-change:transform,opacity}
+.g img{display:block;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 16px 18px rgba(16,17,19,.17));transition:filter .3s}
+.g.photo img{border-radius:10px;object-fit:cover}
+.g.dirty img{filter:grayscale(1) opacity(.4)}
+.g .tag{position:absolute;left:50%;top:-20px;transform:translateX(-50%);white-space:nowrap;font-size:10px;color:var(--ink2);opacity:var(--f,0);pointer-events:none}
+.g.bot .tag{left:auto;right:-8px;top:10px;transform:translateX(100%)}
+.g.held .tag,.g.dirty .tag{opacity:1;color:var(--signal)}
+.g.held .tag::after{content:" · fija"}
+.g.dirty .tag::after{content:" · sucia"}
+.g.held.dirty .tag::after{content:" · fija · sucia"}
+.g .stamp{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) rotate(-10deg);padding:3px 12px 4px;border:2px solid var(--signal);color:var(--signal);background:rgba(241,242,238,.88);font:800 26px/1 var(--disp);letter-spacing:.16em;display:none;pointer-events:none;white-space:nowrap}
+.g.bot .stamp{top:30%}
+.g.dirty .stamp{display:block;opacity:calc(1 - var(--f,0)*.75)}
+.g.free svg{display:block;width:100%;height:100%;overflow:visible}
+.g.free svg *{fill:none;stroke:var(--signal);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.g.free .tag{left:50%;right:auto;top:auto;bottom:-40px;transform:translateX(-50%);opacity:1;color:var(--signal);text-align:center;line-height:1.5}
+.pt{position:absolute;width:0;height:0;border:6px solid transparent;margin-top:-6px;z-index:40;pointer-events:none}
+#ptL{border-left-color:var(--signal);margin-left:-12px}
+#ptR{border-right-color:var(--signal)}
+#hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:45;color:var(--ink2);white-space:nowrap;pointer-events:none;transition:opacity .6s;font-size:10px}
+#hint.off{opacity:0}
+#mini{display:none}
+</style>
+<section id="stage" aria-label="Superiores en la rueda de arriba, inferiores en la de abajo">
+  <svg id="gears" aria-hidden="true"><g id="gT"></g><g id="gB"></g></svg>
+  <div id="rail"></div>
+  <i class="pt" id="ptL"></i><i class="pt" id="ptR"></i>
+  <div id="hint">Gira o arrastra una rueda · la barra espaciadora gira</div>
+  <div id="mini" aria-hidden="true"><b id="mNum">0</b><span id="mRel">outfits limpios</span></div>
+</section>
+
+<style>
+.panel{position:absolute;z-index:50}
+.panel h2{color:var(--ink2);font-size:10px;border-top:1px solid var(--line);padding-top:10px;margin-top:14px}
+.lnk{color:var(--ink2);border-bottom:1px solid var(--line);padding-bottom:1px}
+.lnk:hover{color:var(--ink);border-color:var(--ink)}
+.chip{display:inline-block;flex:none;width:14px;height:18px;background:linear-gradient(var(--a) 0 50%,var(--b) 50%);border:1px solid rgba(16,17,19,.18)}
+#cal{left:0;top:0;width:330px;padding:20px 64px 24px 24px;background:linear-gradient(90deg,var(--paper) 74%,transparent);max-height:100%;overflow:auto}
+#cDate{color:var(--ink2)}
+.dayrow{display:flex;align-items:flex-end;gap:8px;margin:6px 0 8px;line-height:1}
+.dayrow .lbl{writing-mode:vertical-rl;transform:rotate(180deg);color:var(--ink2);font-size:10px;padding-top:4px}
+.dayrow .num{font:800 132px/.78 var(--disp);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.dayrow .of{font:300 44px/.9 var(--disp);color:var(--ink2);letter-spacing:.02em}
+#cRel{color:var(--ink2)}
+#cRel b{font-weight:600;color:var(--signal)}
+#cToday{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:8px;min-height:20px}
+#cToday .none{color:var(--ink2);text-transform:none;letter-spacing:.005em;font-weight:400}
+#week li button{display:flex;align-items:center;gap:9px;width:100%;padding:5px 4px 5px 0;text-align:left;border-bottom:1px solid transparent}
+#week li button:hover:not(:disabled){border-color:var(--line)}
+#week .wd{width:62px;color:var(--ink2);white-space:nowrap}
+#week .cd{white-space:nowrap}
+#week li.now .wd{color:var(--signal);font-weight:600}
+#week li.on .cd{font-weight:600}
+#week li.on button::after{content:"◂";margin-left:auto;color:var(--ink)}
+#week li.none .cd{color:var(--ink3)}
+.why{text-transform:none;letter-spacing:.005em;font:400 11.5px/1.6 var(--mono);color:var(--ink2);margin-top:8px}
+.why b{font-weight:600;color:var(--ink)}
+</style>
+<aside id="cal" class="panel" aria-label="Registro">
+  <div id="cDate">&nbsp;</div>
+  <div class="dayrow"><span class="lbl">Outfits limpios</span><span class="num" id="cNum">0</span><span class="of" id="cOf">/0</span></div>
+  <div id="cRel" aria-live="polite">&nbsp;</div>
+  <h2>Hoy</h2>
+  <div id="cToday"></div>
+  <h2>Últimos siete días</h2>
+  <ol id="week"></ol>
+  <h2>Cómo funciona</h2>
+  <p class="why"><b>Girar</b> detiene cada rueda en una prenda limpia al azar. No se combina nada por ti, así que cualquier superior puede tocar con cualquier inferior. <b>Fija</b> una rueda para conservar su prenda y girar solo la otra. Las prendas sucias no salen hasta que marques <b>Ropa lavada</b>.</p>
+  <p class="why"><button class="lnk" id="snd2" type="button">Con sonido</button></p>
+</aside>
+
+<style>
+#side{right:0;top:0;width:372px;padding:20px 22px 24px 58px;max-height:100%;overflow:auto;background:linear-gradient(270deg,var(--paper) 80%,transparent)}
+.tabs{display:flex;gap:16px;margin-bottom:10px}
+.tabs button{color:var(--ink2);padding-bottom:3px;border-bottom:1px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
+#mStat{color:var(--ink2);margin-bottom:10px}
+#mStat b{color:var(--ink);font-weight:600}
+#mapWrap{overflow-x:auto;padding:4px 4px 6px;margin:-4px}
+#map{position:relative;display:grid;gap:3px;align-items:center}
+#map .h{height:26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-size:8.5px;color:var(--ink2);gap:2px;letter-spacing:0;white-space:nowrap;overflow:hidden}
+#map.dense .h b{display:none}
+#map .h b{font-weight:500}
+#map .h.on{color:var(--ink)}
+#map .h.on b{font-weight:600}
+#map .h i{width:100%;height:5px;background:var(--b);border:1px solid rgba(16,17,19,.18)}
+#map .r{font-size:10px;color:var(--ink2);white-space:nowrap;text-align:left;overflow:hidden;text-overflow:ellipsis}
+#map .r.on{color:var(--ink);font-weight:600}
+#map .c{position:relative;height:23px;background:linear-gradient(var(--a) 0 50%,var(--b) 50%);outline:1px solid rgba(16,17,19,.12);outline-offset:-1px}
+#map.tall .c{height:15px}
+#map .c.dirty{opacity:.22}
+#map .c.worn::after{content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:var(--panel);box-shadow:0 0 0 1.5px var(--ink)}
+#map .c.today{outline:2px solid var(--signal);outline-offset:1px;z-index:2}
+#map .c.cur{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--ink);z-index:3}
+#map .c:hover{z-index:4;box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--ink2)}
+.legend{text-transform:none;letter-spacing:.005em;font:400 11px/1.55 var(--mono);color:var(--ink2);margin-top:12px}
+.legend i{display:inline-block;vertical-align:-1px;width:9px;height:9px;margin-right:4px}
+.legend .k1{border-radius:50%;background:var(--panel);box-shadow:0 0 0 1.5px var(--ink)}
+.legend .k2{outline:2px solid var(--signal);outline-offset:-1px}
+.legend .k3{outline:2px solid var(--ink);outline-offset:-1px}
+#addRow{display:block;width:100%;height:40px;border:1px dashed var(--ink2);margin-bottom:6px}
+#addRow:hover{border-style:solid;border-color:var(--ink)}
+#parts h3{margin:12px 0 4px;color:var(--ink2);font-size:10px}
+#parts li{display:flex;align-items:center;gap:5px;border-top:1px solid var(--line)}
+#parts .pr{flex:1;display:grid;grid-template-columns:34px 1fr auto;grid-template-areas:"im pc pw" "im pn pn";align-items:center;column-gap:8px;padding:5px 0;text-align:left}
+#parts .pr img{grid-area:im;width:34px;height:34px;object-fit:contain}#parts .pc{grid-area:pc}#parts .pw{grid-area:pw}#parts .pn{grid-area:pn;font-size:10.5px}
+#parts .pn{text-transform:none;letter-spacing:.005em;font-weight:400;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#parts .pw{color:var(--ink2);font-variant-numeric:tabular-nums}
+#parts li.on .pc{font-weight:600}
+#parts li.on .pr{box-shadow:inset 2px 0 var(--signal);padding-left:6px}
+#parts li.dirty .pr img{filter:grayscale(1) opacity(.35)}
+.tg{flex:none;font-size:9.5px;padding:3px 6px;border:1px solid var(--line);color:var(--ink2);white-space:nowrap}
+.tg:hover:not(:disabled){border-color:var(--ink);color:var(--ink)}
+.tg[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.tg.dty[aria-pressed=true]{background:var(--signal);border-color:var(--signal);color:#fff}
+.rm{flex:none;min-width:22px;height:22px;padding:0 5px;font-size:10px;color:var(--ink2);border:1px solid transparent}
+.rm:hover{color:var(--signal);border-color:var(--signal)}
+.rm.ask{color:#fff;background:var(--signal);border-color:var(--signal)}
+.note{text-transform:none;letter-spacing:.005em;font:400 11px/1.55 var(--mono);color:var(--ink2);margin-top:12px}
+.note button{text-transform:none;letter-spacing:.005em;font-weight:500}
+</style>
+<aside id="side" class="panel" aria-label="Mapa de uso y clóset">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tMap" type="button" aria-selected="true" aria-controls="pMap">Mapa de uso</button>
+    <button role="tab" id="tParts" type="button" aria-selected="false" aria-controls="pParts">Clóset</button>
+  </div>
+  <div id="pMap" role="tabpanel" aria-labelledby="tMap">
+    <div id="mStat"><b>0</b> outfits usados</div>
+    <div id="mapWrap"><div id="map" aria-label="Todos los outfits: filas superiores, columnas inferiores"></div></div>
+    <p class="legend">Las filas son superiores y las columnas inferiores. Cada cuadro muestra los dos colores juntos; tócalo para llevarlo a las ruedas.<br><i class="k1"></i>usado &nbsp; <i class="k2"></i>hoy &nbsp; <i class="k3"></i>en las ruedas</p>
+  </div>
+  <div id="pParts" role="tabpanel" aria-labelledby="tParts" hidden>
+    <button id="addRow" type="button">+ Agregar una prenda desde una foto</button>
+    <ul id="parts"></ul>
+    <p class="note" id="samples"></p>
+    <p class="note" id="store">Tus prendas y tu registro se guardan en este navegador.</p>
+  </div>
+</aside>
+
+<style>
+#plate{left:50%;bottom:16px;transform:translateX(-50%);width:min(780px,calc(100% - 700px));background:var(--panel);border:1px solid var(--line);padding:12px 14px;display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"spin codes act" "spin names names";column-gap:14px;row-gap:8px;align-items:center}
+#bSpin{grid-area:spin;align-self:stretch;width:94px;min-height:78px;background:var(--signal);color:#fff;font:800 32px/1 var(--disp);letter-spacing:.07em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}
+#bSpin small{font:500 9px/1 var(--mono);letter-spacing:.12em;opacity:.85}
+#bSpin:hover:not(:disabled){background:var(--ink)}
+#bSpin:disabled{background:var(--ink3);color:#fff}
+#pOut{grid-area:codes;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+#pCodes{font:700 32px/1 var(--disp);letter-spacing:.03em;white-space:nowrap}
+#pCodes i{font-style:normal;font-weight:300;color:var(--ink2);margin:0 .12em}
+#pRead{color:var(--ink2)}
+#pAct{grid-area:act;display:flex;gap:8px}
+#pAct button{height:38px;padding:0 14px;border:1px solid var(--line);white-space:nowrap}
+#pAct button:hover:not(:disabled){border-color:var(--ink)}
+#bWear:not(:disabled){background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#bWear:hover:not(:disabled){background:var(--signal);border-color:var(--signal)}
+#bWear[aria-pressed=true]:not(:disabled){background:none;color:var(--ink)}
+#pNames{grid-area:names;display:grid;gap:5px}
+.nm{display:flex;align-items:center;gap:6px}
+.nm span{flex:1;text-transform:none;letter-spacing:.005em;font-weight:400;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm span b{font-weight:600;color:var(--ink);text-transform:uppercase;letter-spacing:.07em;margin-right:8px}
+.nm .tg{font-size:10px;padding:4px 8px}
+#toast{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:6px 12px;white-space:nowrap;opacity:0;transition:opacity .3s;pointer-events:none;max-width:92vw;overflow:hidden;text-overflow:ellipsis;z-index:3}
+#toast.on{opacity:1}
+#nav{display:none}
+#scrim{display:none}
+@media (max-width:1279px){
+  #cal,#side{display:none;left:0;right:0;top:auto;overflow:auto;bottom:calc(46px + env(safe-area-inset-bottom,0px));width:auto;max-height:72%;padding:16px 18px 20px;border-top:1px solid var(--ink);background:var(--paper);z-index:64}
+  body[data-sheet=log] #cal,body[data-sheet=map] #side,body[data-sheet=parts] #side{display:block}
+  body[data-sheet] #scrim{display:block;position:absolute;inset:0;z-index:62;background:rgba(16,17,19,.28)}
+  #cal .dayrow .num{font-size:96px}
+  #plate{width:auto;left:10px;right:10px;transform:none;bottom:calc(56px + env(safe-area-inset-bottom,0px));padding:10px;column-gap:10px;z-index:55}
+  #nav{display:flex;position:absolute;left:0;right:0;bottom:0;z-index:66;height:calc(46px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:var(--paper);border-top:1px solid var(--line)}
+  #nav button{flex:1;border-right:1px solid var(--line)}
+  #nav button:last-child{border:0}
+  #nav button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+  #mini{display:flex;align-items:baseline;gap:8px;position:absolute;left:14px;top:10px;z-index:45;pointer-events:none}
+  #mini b{font:800 54px/.8 var(--disp)}
+  #mini span{color:var(--ink2);font-size:10px}
+  #hint{display:none}
+  #side .tabs{display:none}
+}
+@media (max-width:600px){
+  #plate{grid-template-columns:1fr auto;grid-template-areas:"codes codes" "names names" "spin act";row-gap:7px}
+  #bSpin{width:auto;min-height:0;height:42px;flex-direction:row;font-size:26px;gap:10px}
+  #bSpin small{display:none}
+  #pAct button{height:42px;padding:0 12px}
+  #pCodes{font-size:26px}
+  #pRead{font-size:10px}
+}
+</style>
+<footer id="plate" class="panel" aria-label="El outfit en las ruedas">
+  <button id="bSpin" type="button">Girar<small>Espacio</small></button>
+  <div id="pOut" aria-live="polite"><div id="pCodes">&nbsp;</div><div id="pRead">&nbsp;</div></div>
+  <div id="pAct"><button id="b3d" type="button">3D</button><button id="bWear" type="button" aria-pressed="false">Usar hoy</button></div>
+  <div id="pNames">
+    <div class="nm"><span id="pTop">&nbsp;</span><button class="tg" id="hTop" type="button" aria-pressed="false">Fijar</button><button class="tg dty" id="wTop" type="button" aria-pressed="false">Ensuciar</button></div>
+    <div class="nm"><span id="pBot">&nbsp;</span><button class="tg" id="hBot" type="button" aria-pressed="false">Fijar</button><button class="tg dty" id="wBot" type="button" aria-pressed="false">Ensuciar</button></div>
+  </div>
+  <div id="toast" role="status"></div>
+</footer>
+<div id="scrim"></div>
+<nav id="nav" aria-label="Paneles">
+  <button type="button" data-sheet="log" aria-pressed="false">Registro</button>
+  <button type="button" data-sheet="map" aria-pressed="false">Mapa de uso</button>
+  <button type="button" data-sheet="parts" aria-pressed="false">Clóset</button>
+</nav>
+
+<style>
+#fit{position:absolute;inset:0;z-index:80;background:var(--paper);overflow:hidden}
+#fitC{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#fitC.drag{cursor:grabbing}
+#fitFlat{position:absolute;inset:90px 0 80px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#fitFlat img{display:block;filter:drop-shadow(0 16px 18px rgba(16,17,19,.17))}
+.fhead{position:absolute;left:24px;top:20px;right:24px;pointer-events:none}
+#fKick{color:var(--ink2)}
+#fKick b{color:var(--signal);font-weight:600}
+#fCodes{font:800 64px/.9 var(--disp);letter-spacing:.03em;margin-top:8px}
+#fCodes i{font-style:normal;font-weight:300;color:var(--ink2);margin:0 .12em}
+#fRead{color:var(--ink2);margin-top:8px}
+#fNames{text-transform:none;letter-spacing:.005em;font-weight:400;color:var(--ink2);margin-top:4px}
+.fhint{position:absolute;right:24px;top:22px;color:var(--ink2);pointer-events:none;text-align:right}
+.fbar{position:absolute;left:12px;right:12px;bottom:20px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.fbar button{height:40px;padding:0 16px;border:1px solid var(--line);background:var(--panel);white-space:nowrap}
+.fbar button:hover:not(:disabled){border-color:var(--ink)}
+.fbar .pri{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.fbar .pri:hover{background:var(--signal);border-color:var(--signal)}
+@media (max-width:600px){#fCodes{font-size:40px}.fhint{top:auto;bottom:74px;right:0;left:0;text-align:center}.fbar{bottom:calc(14px + env(safe-area-inset-bottom,0px))}.fbar button{padding:0 11px}}
+</style>
+<section id="fit" hidden aria-label="El outfit en 3D">
+  <canvas id="fitC"></canvas>
+  <div id="fitFlat" hidden></div>
+  <div class="fhead"><div id="fKick">&nbsp;</div><div id="fCodes">&nbsp;</div><div id="fRead">&nbsp;</div><div id="fNames">&nbsp;</div></div>
+  <div class="fhint" id="fHint">Arrastra para girar</div>
+  <div class="fbar">
+    <button id="fDirty" type="button">Ensuciar ambas</button>
+    <button id="fUndo" type="button">Quitar de hoy</button>
+    <button id="fWear" type="button" class="pri">Usar hoy</button>
+    <button id="fDone" type="button" class="pri">Listo</button>
+  </div>
+</section>
+
+<style>
+#dlg{position:absolute;inset:0;z-index:90;background:rgba(16,17,19,.34);display:flex;align-items:center;justify-content:center;padding:14px}
+.dbox{width:min(760px,100%);max-height:100%;overflow:auto;background:var(--paper);border:1px solid var(--ink);padding:18px 20px 20px}
+.dbox h2{font:800 30px/1 var(--disp);letter-spacing:.04em;margin-bottom:4px}
+.dbox .sub{text-transform:none;letter-spacing:.005em;font:400 11.5px/1.55 var(--mono);color:var(--ink2);margin-bottom:14px;max-width:62ch}
+.dgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.drop{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;background:var(--panel);border:1px dashed var(--ink2);cursor:pointer;overflow:hidden}
+.drop.over{border-style:solid;border-color:var(--signal)}
+.drop canvas{max-width:92%;max-height:92%;display:block;filter:drop-shadow(0 10px 12px rgba(16,17,19,.16))}
+.drop span{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;padding:2px 8px;background:rgba(250,250,247,.86);white-space:nowrap;color:var(--ink2);pointer-events:none;font-size:10px}
+.drop.empty span{bottom:auto;color:var(--ink);background:none;font-size:11px;white-space:normal;text-align:center}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.dform{display:grid;gap:12px;align-content:start}
+.dform label,.dform legend{display:block;color:var(--ink2);font-size:10px;margin-bottom:5px;padding:0}
+.dform fieldset{border:0;margin:0;padding:0}
+.seg{display:flex}
+.seg label{flex:1;margin:0;position:relative}
+.seg input{position:absolute;opacity:0;inset:0}
+.seg span{display:block;text-align:center;padding:8px 6px;border:1px solid var(--line);color:var(--ink);font-size:11px;cursor:pointer}
+.seg label+label span{border-left:0}
+.seg input:checked+span{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.seg input:focus-visible+span{outline:2px solid var(--signal);outline-offset:2px}
+.dform input[type=text]{width:100%;height:34px;padding:0 9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 12px var(--mono);letter-spacing:.02em;border-radius:0}
+.dform input[type=text]:focus{outline:2px solid var(--signal);outline-offset:0}
+.dform input[type=range]{width:100%;accent-color:var(--ink);margin:0}
+.two{display:grid;grid-template-columns:1fr 96px;gap:10px}
+.rng{display:flex;justify-content:space-between;color:var(--ink3);font-size:9px;margin-top:2px}
+#dMsg{text-transform:none;letter-spacing:.005em;font:400 11px/1.5 var(--mono);color:var(--ink2);min-height:1.5em}
+#dMsg.warn{color:var(--signal)}
+.dbtn{display:flex;gap:8px;flex-wrap:wrap}
+.dbtn button{height:38px;padding:0 16px;border:1px solid var(--line);white-space:nowrap}
+.dbtn .pri{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.dbtn .pri:disabled{background:var(--ink3);border-color:var(--ink3);color:#fff}
+@media (max-width:640px){.dgrid{grid-template-columns:1fr}.drop{aspect-ratio:4/3}.dbox{padding:14px}}
+</style>
+<div id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <form class="dbox" id="dlgF" novalidate>
+    <h2 id="dlgT">Agregar prenda</h2>
+    <p class="sub">Extiéndela en un piso, cama o pared lisa y toma la foto desde arriba. El fondo se recorta aquí en tu navegador. Un PNG ya recortado entra tal cual.</p>
+    <div class="dgrid">
+      <div class="drop empty" id="drop"><canvas id="prev" width="8" height="8" hidden></canvas><span id="dropT">Elige fotos o suéltalas aquí</span><input id="file" type="file" accept="image/*" multiple aria-label="Elegir fotos"></div>
+      <div class="dform">
+        <fieldset><legend>Va en</legend><div class="seg">
+          <label><input type="radio" name="kind" value="top" checked><span>Rueda de arriba · superior</span></label>
+          <label><input type="radio" name="kind" value="bot"><span>Rueda de abajo · inferior</span></label>
+        </div></fieldset>
+        <fieldset><legend>Fondo</legend><div class="seg">
+          <label><input type="radio" name="cut" value="cut" checked><span>Recortarlo</span></label>
+          <label><input type="radio" name="cut" value="keep"><span>Dejar la foto</span></label>
+        </div></fieldset>
+        <div id="tolRow"><label for="tol">Cuánto recortar</label><input id="tol" type="range" min="0" max="100" value="50" step="2"><div class="rng"><span>Menos</span><span>Más</span></div></div>
+        <div class="two">
+          <div><label for="nm">Nombre</label><input id="nm" type="text" maxlength="60" placeholder="Sudadera gris" autocomplete="off"></div>
+          <div><label for="cd">Código</label><input id="cd" type="text" maxlength="8" autocomplete="off" style="text-transform:uppercase"></div>
+        </div>
+        <p id="dMsg" aria-live="polite"></p>
+        <div class="dbtn"><button class="pri" id="dAdd" type="submit" disabled>Agregar al clóset</button><button id="dSkip" type="button" hidden>Saltar esta foto</button><button id="dClose" type="button">Cerrar</button></div>
+      </div>
+    </div>
+  </form>
+</div>
+
+</main>
+
+<script type="module" src="app.js"></script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>
